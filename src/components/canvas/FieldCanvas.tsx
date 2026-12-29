@@ -13,14 +13,17 @@ interface BasisDisplay {
 
 interface FieldCanvasProps {
   vertices: Point2D[];
+  holes?: Point2D[][];
   analysis: PolygonAnalysis;
   coordScaleMeters: number;
   selectedVertexId?: string | null;
-  onSelectVertex?: (id: string | null) => void;
-  onMoveVertex?: (id: string, x: number, y: number) => void;
+  activeRingIndex?: number;
+  onSelectVertex?: (id: string | null, ringIndex?: number) => void;
+  onMoveVertex?: (id: string, x: number, y: number, ringIndex?: number) => void;
   onAddVertexAt?: (x: number, y: number) => void;
   editable?: boolean;
   comparisonVertices?: Point2D[];
+  comparisonHoles?: Point2D[][];
   comparisonLabel?: string;
   primaryLabel?: string;
   basisVectors?: BasisDisplay;
@@ -53,14 +56,17 @@ function chooseNiceStep(pixelsPerUnit: number): number {
 
 export const FieldCanvas: React.FC<FieldCanvasProps> = ({
   vertices,
+  holes,
   analysis,
   coordScaleMeters,
   selectedVertexId = null,
+  activeRingIndex = -1,
   onSelectVertex,
   onMoveVertex,
   onAddVertexAt,
   editable = true,
   comparisonVertices,
+  comparisonHoles,
   comparisonLabel = 'Original',
   primaryLabel = 'Transformed',
   basisVectors,
@@ -75,7 +81,7 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
   const [snapStep, setSnapStep] = useState<number>(0.5);
   const [hoverWorld, setHoverWorld] = useState<{ x: number; y: number } | null>(null);
   const [dragState, setDragState] = useState<
-    | { kind: 'vertex'; id: string }
+    | { kind: 'vertex'; id: string; ringIndex: number }
     | {
         kind: 'pan';
         startClientX: number;
@@ -87,7 +93,12 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
   >(null);
 
   const computeFitView = useCallback((): ViewState => {
-    const allPts = [...vertices, ...(comparisonVertices ?? [])];
+    const allPts = [
+      ...vertices,
+      ...(holes ? holes.flat() : []),
+      ...(comparisonVertices ?? []),
+      ...(comparisonHoles ? comparisonHoles.flat() : []),
+    ];
     if (basisVectors) {
       allPts.push(
         { id: 'b0', label: '', x: 0, y: 0 },
@@ -118,7 +129,7 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
       centerY: (minY + maxY) / 2,
       pixelsPerUnit: Math.max(4, Math.min(120, pxPerUnit)),
     };
-  }, [vertices, comparisonVertices, basisVectors]);
+  }, [vertices, holes, comparisonVertices, comparisonHoles, basisVectors]);
 
   const [view, setView] = useState<ViewState>(() => computeFitView());
   const prevLenRef = useRef<number>(vertices.length);
@@ -221,7 +232,7 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
 
     if (!dragState) return;
     if (dragState.kind === 'vertex' && onMoveVertex) {
-      onMoveVertex(dragState.id, snapCoord(w.x), snapCoord(w.y));
+      onMoveVertex(dragState.id, snapCoord(w.x), snapCoord(w.y), dragState.ringIndex);
     } else if (dragState.kind === 'pan') {
       const svg = svgRef.current;
       if (!svg) return;
@@ -266,36 +277,82 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
 
   const handleCanvasKeyDown = (e: React.KeyboardEvent<SVGSVGElement>) => {
     if (!editable || !selectedVertexId || !onMoveVertex) return;
-    const v = vertices.find((pt) => pt.id === selectedVertexId);
+    let foundRingIdx = activeRingIndex;
+    let v =
+      activeRingIndex >= 0
+        ? holes?.[activeRingIndex]?.find((pt) => pt.id === selectedVertexId)
+        : vertices.find((pt) => pt.id === selectedVertexId);
+
+    if (!v) {
+      const outerMatch = vertices.find((pt) => pt.id === selectedVertexId);
+      if (outerMatch) {
+        v = outerMatch;
+        foundRingIdx = -1;
+      } else if (holes) {
+        for (let hi = 0; hi < holes.length; hi++) {
+          const match = holes[hi]!.find((pt) => pt.id === selectedVertexId);
+          if (match) {
+            v = match;
+            foundRingIdx = hi;
+            break;
+          }
+        }
+      }
+    }
     if (!v) return;
     const delta = e.shiftKey ? 1 : snapStep > 0 ? snapStep : 0.25;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      onMoveVertex(v.id, Number((v.x + delta).toFixed(4)), v.y);
+      onMoveVertex(v.id, Number((v.x + delta).toFixed(4)), v.y, foundRingIdx);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      onMoveVertex(v.id, Number((v.x - delta).toFixed(4)), v.y);
+      onMoveVertex(v.id, Number((v.x - delta).toFixed(4)), v.y, foundRingIdx);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      onMoveVertex(v.id, v.x, Number((v.y + delta).toFixed(4)));
+      onMoveVertex(v.id, v.x, Number((v.y + delta).toFixed(4)), foundRingIdx);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      onMoveVertex(v.id, v.x, Number((v.y - delta).toFixed(4)));
+      onMoveVertex(v.id, v.x, Number((v.y - delta).toFixed(4)), foundRingIdx);
     }
   };
 
-  const primaryPointsAttr = vertices
-    .map((p) => {
-      const { sx, sy } = worldToSvg(p.x, p.y);
-      return `${sx},${sy}`;
-    })
+  const ringToSvgPoints = (pts: Point2D[]) =>
+    pts
+      .map((p) => {
+        const { sx, sy } = worldToSvg(p.x, p.y);
+        return `${sx},${sy}`;
+      })
+      .join(' ');
+
+  const ringToSvgPath = (pts: Point2D[]) => {
+    if (pts.length < 3) return '';
+    return (
+      pts
+        .map((p, idx) => {
+          const { sx, sy } = worldToSvg(p.x, p.y);
+          return `${idx === 0 ? 'M' : 'L'} ${sx} ${sy}`;
+        })
+        .join(' ') + ' Z'
+    );
+  };
+
+  const primaryPointsAttr = ringToSvgPoints(vertices);
+  const validHoles = (holes ?? []).filter((h) => h.length >= 3);
+  const hasHoleCutouts = validHoles.length > 0;
+  const primaryCompoundPath = [
+    ringToSvgPath(vertices),
+    ...validHoles.map((h) => ringToSvgPath(h)),
+  ]
+    .filter(Boolean)
     .join(' ');
 
-  const comparisonPointsAttr = (comparisonVertices ?? [])
-    .map((p) => {
-      const { sx, sy } = worldToSvg(p.x, p.y);
-      return `${sx},${sy}`;
-    })
+  const comparisonPointsAttr = ringToSvgPoints(comparisonVertices ?? []);
+  const validCompHoles = (comparisonHoles ?? []).filter((h) => h.length >= 3);
+  const comparisonCompoundPath = [
+    ringToSvgPath(comparisonVertices ?? []),
+    ...validCompHoles.map((h) => ringToSvgPath(h)),
+  ]
+    .filter(Boolean)
     .join(' ');
 
   const originSvg = worldToSvg(0, 0);
@@ -618,20 +675,33 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
             })()}
 
           {/* Optional Comparison (Before) Polygon */}
-          {comparisonVertices && comparisonVertices.length >= 2 && (
-            <polygon
-              points={comparisonPointsAttr}
-              fill="var(--poly-fill-comparison)"
-              stroke="var(--brand-sage)"
-              strokeWidth={1.7}
-              strokeDasharray="5 4"
-            />
-          )}
+          {comparisonVertices &&
+            comparisonVertices.length >= 2 &&
+            (validCompHoles.length > 0 && comparisonVertices.length >= 3 ? (
+              <g>
+                <path
+                  d={comparisonCompoundPath}
+                  fill="var(--poly-fill-comparison)"
+                  fillRule="evenodd"
+                  stroke="var(--brand-sage)"
+                  strokeWidth={1.7}
+                  strokeDasharray="5 4"
+                />
+              </g>
+            ) : (
+              <polygon
+                points={comparisonPointsAttr}
+                fill="var(--poly-fill-comparison)"
+                stroke="var(--brand-sage)"
+                strokeWidth={1.7}
+                strokeDasharray="5 4"
+              />
+            ))}
 
-          {/* Primary Field Polygon */}
+          {/* Primary Field Polygon (with true even-odd courtyard hole cutouts when present) */}
           {vertices.length >= 3 ? (
             <g>
-              {analysis.isSimple && (
+              {analysis.isSimple && analysis.isValid && (
                 <polygon
                   points={primaryPointsAttr}
                   fill="none"
@@ -641,20 +711,119 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
                   strokeLinejoin="round"
                 />
               )}
-              <polygon
-                points={primaryPointsAttr}
-                fill={!analysis.isSimple ? 'var(--poly-fill-err)' : 'url(#ag-poly-grad)'}
-                stroke={!analysis.isSimple ? 'var(--status-err)' : 'var(--brand-forest)'}
-                strokeWidth={2.4}
-                strokeLinejoin="round"
-              />
-              {analysis.isSimple && (
-                <polygon
-                  points={primaryPointsAttr}
-                  fill="url(#ag-crop-hatch)"
-                  pointerEvents="none"
-                />
+              {hasHoleCutouts ? (
+                <>
+                  <path
+                    d={primaryCompoundPath}
+                    fillRule="evenodd"
+                    fill={
+                      !analysis.isSimple || !analysis.isValid
+                        ? 'var(--poly-fill-err)'
+                        : 'url(#ag-poly-grad)'
+                    }
+                    stroke="none"
+                  />
+                  {analysis.isSimple && analysis.isValid && (
+                    <path
+                      d={primaryCompoundPath}
+                      fillRule="evenodd"
+                      fill="url(#ag-crop-hatch)"
+                      stroke="none"
+                      pointerEvents="none"
+                    />
+                  )}
+                  <polygon
+                    points={primaryPointsAttr}
+                    fill="none"
+                    stroke={!analysis.isSimple ? 'var(--status-err)' : 'var(--brand-forest)'}
+                    strokeWidth={2.4}
+                    strokeLinejoin="round"
+                  />
+                </>
+              ) : (
+                <>
+                  <polygon
+                    points={primaryPointsAttr}
+                    fill={!analysis.isSimple ? 'var(--poly-fill-err)' : 'url(#ag-poly-grad)'}
+                    stroke={!analysis.isSimple ? 'var(--status-err)' : 'var(--brand-forest)'}
+                    strokeWidth={2.4}
+                    strokeLinejoin="round"
+                  />
+                  {analysis.isSimple && (
+                    <polygon
+                      points={primaryPointsAttr}
+                      fill="url(#ag-crop-hatch)"
+                      pointerEvents="none"
+                    />
+                  )}
+                </>
               )}
+              {(holes ?? []).map((holePts, hIdx) => {
+                const holeStat = analysis.holes[hIdx];
+                const holeBad = holeStat ? holeStat.issues.length > 0 : false;
+                const isHoleActive = hIdx === activeRingIndex;
+                if (holePts.length === 2) {
+                  return (
+                    <polyline
+                      key={`hole-ring-${hIdx}`}
+                      points={ringToSvgPoints(holePts)}
+                      fill="none"
+                      stroke={holeBad ? 'var(--status-err)' : 'var(--brand-sage)'}
+                      strokeWidth={isHoleActive ? 2.1 : 1.5}
+                      strokeDasharray="4 3"
+                    />
+                  );
+                }
+                if (holePts.length < 3) return null;
+                return (
+                  <g key={`hole-ring-${hIdx}`}>
+                    <polygon
+                      points={ringToSvgPoints(holePts)}
+                      fill="none"
+                      stroke={
+                        holeBad
+                          ? 'var(--status-err)'
+                          : isHoleActive
+                            ? 'var(--brand-forest)'
+                            : 'var(--brand-sage)'
+                      }
+                      strokeWidth={isHoleActive ? 2.2 : 1.6}
+                      strokeDasharray="4 3"
+                      strokeLinejoin="round"
+                    />
+                    {holeStat?.centroid &&
+                      (() => {
+                        const hc = worldToSvg(holeStat.centroid.x, holeStat.centroid.y);
+                        return (
+                          <g pointerEvents="none">
+                            <rect
+                              x={hc.sx - 11}
+                              y={hc.sy - 8}
+                              width={22}
+                              height={15}
+                              rx={4}
+                              fill="var(--bg-surface)"
+                              fillOpacity={0.9}
+                              stroke={holeBad ? 'var(--status-err)' : 'var(--border-strong)'}
+                              strokeWidth={0.85}
+                            />
+                            <text
+                              x={hc.sx}
+                              y={hc.sy + 2.5}
+                              textAnchor="middle"
+                              fontSize="8.8"
+                              fontWeight="600"
+                              fontFamily="IBM Plex Mono, monospace"
+                              fill={holeBad ? 'var(--status-err)' : 'var(--text-secondary)'}
+                            >
+                              C{hIdx + 1}
+                            </text>
+                          </g>
+                        );
+                      })()}
+                  </g>
+                );
+              })}
             </g>
           ) : (
             vertices.length === 2 && (
@@ -750,8 +919,8 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
               );
             })}
 
-          {/* Self-intersection warning markers */}
-          {analysis.intersections.map((hit, idx) => {
+          {/* Self-intersection and hole crossing warning markers */}
+          {[...analysis.intersections, ...analysis.holeIntersections].map((hit, idx) => {
             const p = worldToSvg(hit.x, hit.y);
             return (
               <g key={`hit-${idx}`} pointerEvents="none">
@@ -847,7 +1016,7 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
                   onSelectVertex?.(p.id);
                   if (editable) {
                     svgRef.current?.setPointerCapture?.(e.pointerId);
-                    setDragState({ kind: 'vertex', id: p.id });
+                    setDragState({ kind: 'vertex', id: p.id, ringIndex: -1 });
                   }
                 }}
                 className={editable ? 'cursor-move' : 'cursor-pointer'}
@@ -906,6 +1075,78 @@ export const FieldCanvas: React.FC<FieldCanvasProps> = ({
                 </text>
               </g>
             );
+          })}
+
+          {/* Internal Courtyard Hole Vertices */}
+          {(holes ?? []).map((holePts, hIdx) => {
+            const isRingActive = hIdx === activeRingIndex;
+            const holeBad = (analysis.holes[hIdx]?.issues.length ?? 0) > 0;
+            return holePts.map((p, idx) => {
+              const { sx, sy } = worldToSvg(p.x, p.y);
+              const isSelected = p.id === selectedVertexId;
+              const vLbl = p.label || `H${hIdx + 1}.${idx + 1}`;
+              const lblW = Math.max(24, vLbl.length * 6.2 + 8);
+              return (
+                <g
+                  key={p.id}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onSelectVertex?.(p.id, hIdx);
+                    if (editable) {
+                      svgRef.current?.setPointerCapture?.(e.pointerId);
+                      setDragState({ kind: 'vertex', id: p.id, ringIndex: hIdx });
+                    }
+                  }}
+                  className={editable ? 'cursor-move' : 'cursor-pointer'}
+                >
+                  <circle cx={sx} cy={sy} r={10} fill="transparent" />
+                  {isSelected && (
+                    <circle
+                      cx={sx}
+                      cy={sy}
+                      r={10}
+                      fill="var(--poly-vertex-halo)"
+                      stroke="var(--accent-lime-bright)"
+                      strokeWidth={1.5}
+                    />
+                  )}
+                  <circle
+                    cx={sx}
+                    cy={sy}
+                    r={isRingActive || isSelected ? 4.8 : 3.6}
+                    fill={isSelected ? 'var(--accent-lime-bright)' : 'var(--bg-surface)'}
+                    stroke={holeBad ? 'var(--status-err)' : 'var(--brand-sage)'}
+                    strokeWidth={1.8}
+                  />
+                  {(isRingActive || isSelected) && (
+                    <>
+                      <rect
+                        x={sx + 6}
+                        y={sy - 17}
+                        width={lblW}
+                        height={15}
+                        rx={3.5}
+                        fill={isSelected ? '#14532d' : 'var(--bg-surface)'}
+                        fillOpacity={0.95}
+                        stroke={isSelected ? '#14532d' : 'var(--border-strong)'}
+                        strokeWidth={0.85}
+                      />
+                      <text
+                        x={sx + 10}
+                        y={sy - 6.5}
+                        textAnchor="start"
+                        fontSize="8.8"
+                        fontWeight="600"
+                        fontFamily="IBM Plex Mono, monospace"
+                        fill={isSelected ? '#ffffff' : 'var(--text-primary)'}
+                      >
+                        {vLbl}
+                      </text>
+                    </>
+                  )}
+                </g>
+              );
+            });
           })}
 
           {/* Geospatial Scale Bar (Top-Right corner, clear of origin axes) */}

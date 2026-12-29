@@ -45,6 +45,25 @@ export interface AreaConversions {
   ft2: number;
 }
 
+export interface HoleAnalysis {
+  index: number;
+  vertexCount: number;
+  signedAreaGrid: number;
+  areaGrid: number;
+  exactAreaGrid: Rational | null;
+  winding: 'CCW' | 'CW' | 'degenerate';
+  perimeterGrid: number;
+  perimeterMeters: number;
+  centroid: { x: number; y: number } | null;
+  isSimple: boolean;
+  isDegenerate: boolean;
+  isInsideOuter: boolean;
+  issues: string[];
+  edges: EdgeMetric[];
+  intersections: IntersectionPoint[];
+  conversions: AreaConversions;
+}
+
 export interface PolygonAnalysis {
   isValid: boolean;
   isSimple: boolean;
@@ -54,9 +73,19 @@ export interface PolygonAnalysis {
   signedAreaGrid: number;
   areaGrid: number;
   exactAreaGrid: Rational | null;
+  outerAreaGrid: number;
+  exactOuterAreaGrid: Rational | null;
+  outerConversions: AreaConversions;
+  holesAreaGrid: number;
+  exactHolesAreaGrid: Rational | null;
+  holesConversions: AreaConversions;
   winding: 'CCW' | 'CW' | 'degenerate';
   perimeterGrid: number;
   perimeterMeters: number;
+  holesPerimeterGrid: number;
+  holesPerimeterMeters: number;
+  totalPerimeterGrid: number;
+  totalPerimeterMeters: number;
   centroid: { x: number; y: number } | null;
   vertexMean: { x: number; y: number } | null;
   boundingBox: {
@@ -71,6 +100,9 @@ export interface PolygonAnalysis {
   interiorAnglesDeg: number[];
   shoelaceRows: ShoelaceRow[];
   intersections: IntersectionPoint[];
+  holeIntersections: IntersectionPoint[];
+  holeCount: number;
+  holes: HoleAnalysis[];
   conversions: AreaConversions;
 }
 
@@ -163,21 +195,81 @@ function segmentIntersection(
   return null;
 }
 
-/**
- * Analyze polygon geometry using the Shoelace formula, edge distances, interior angles,
- * area centroid, and topological self-intersection / degeneracy checks.
- */
-export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): PolygonAnalysis {
+function pointInPolygonState(
+  px: number,
+  py: number,
+  polygon: Point2D[]
+): 'inside' | 'boundary' | 'outside' {
+  const n = polygon.length;
+  if (n < 3) return 'outside';
+
+  for (let i = 0; i < n; i++) {
+    const a = polygon[i]!;
+    const b = polygon[(i + 1) % n]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len === 0) continue;
+    const tol = Math.max(1e-9, 1e-8 * len);
+    const cross = Math.abs(orientation(a.x, a.y, b.x, b.y, px, py));
+    if (cross / len <= tol && onSegment(a.x, a.y, b.x, b.y, px, py, tol)) {
+      return 'boundary';
+    }
+  }
+
+  let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = polygon[i]!.x;
+    const yi = polygon[i]!.y;
+    const xj = polygon[j]!.x;
+    const yj = polygon[j]!.y;
+    const intersects = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside ? 'inside' : 'outside';
+}
+
+interface SingleRingResult {
+  vertexCount: number;
+  hasNonFinite: boolean;
+  hasDuplicateEdge: boolean;
+  isDegenerate: boolean;
+  isSimple: boolean;
+  signedAreaGrid: number;
+  areaGrid: number;
+  exactAreaGrid: Rational | null;
+  winding: 'CCW' | 'CW' | 'degenerate';
+  perimeterGrid: number;
+  perimeterMeters: number;
+  centroid: { x: number; y: number } | null;
+  vertexMean: { x: number; y: number } | null;
+  boundingBox: PolygonAnalysis['boundingBox'];
+  edges: EdgeMetric[];
+  interiorAnglesDeg: number[];
+  shoelaceRows: ShoelaceRow[];
+  intersections: IntersectionPoint[];
+  issues: string[];
+}
+
+function analyzeSingleRing(
+  vertices: Point2D[],
+  scale: number,
+  isOuter: boolean,
+  ringName: string,
+  defaultPrefix: string
+): SingleRingResult {
   const issues: string[] = [];
-  const scale = Number.isFinite(coordScaleMeters) && coordScaleMeters > 0 ? coordScaleMeters : 1;
 
   if (vertices.length === 0) {
+    issues.push(
+      isOuter
+        ? 'No vertices defined. Add at least 3 vertices to form a field polygon.'
+        : `${ringName}: at least 3 vertices are required for an internal courtyard.`
+    );
     return {
-      isValid: false,
-      isSimple: false,
-      isDegenerate: true,
-      issues: ['No vertices defined. Add at least 3 vertices to form a field polygon.'],
       vertexCount: 0,
+      hasNonFinite: false,
+      hasDuplicateEdge: false,
+      isDegenerate: true,
+      isSimple: false,
       signedAreaGrid: 0,
       areaGrid: 0,
       exactAreaGrid: R_ZERO,
@@ -191,7 +283,7 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
       interiorAnglesDeg: [],
       shoelaceRows: [],
       intersections: [],
-      conversions: convertAreaFromSquareMeters(0),
+      issues,
     };
   }
 
@@ -200,17 +292,19 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
     const v = vertices[i]!;
     if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) {
       hasNonFinite = true;
-      issues.push(`Vertex ${v.label || `P${i + 1}`} has non-finite coordinates.`);
+      issues.push(
+        `${isOuter ? '' : `${ringName}: `}Vertex ${v.label || `${defaultPrefix}${i + 1}`} has non-finite coordinates.`
+      );
     }
   }
 
   if (hasNonFinite) {
     return {
-      isValid: false,
-      isSimple: false,
-      isDegenerate: true,
-      issues,
       vertexCount: vertices.length,
+      hasNonFinite: true,
+      hasDuplicateEdge: false,
+      isDegenerate: true,
+      isSimple: false,
       signedAreaGrid: 0,
       areaGrid: 0,
       exactAreaGrid: null,
@@ -224,13 +318,15 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
       interiorAnglesDeg: [],
       shoelaceRows: [],
       intersections: [],
-      conversions: convertAreaFromSquareMeters(0),
+      issues,
     };
   }
 
   if (vertices.length < 3) {
     issues.push(
-      `At least 3 vertices are required to compute polygon area (currently ${vertices.length}).`
+      isOuter
+        ? `At least 3 vertices are required to compute polygon area (currently ${vertices.length}).`
+        : `${ringName}: at least 3 vertices are required (currently ${vertices.length}).`
     );
   }
 
@@ -271,8 +367,8 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
 
     edges.push({
       index: i,
-      fromLabel: p1.label || `P${i + 1}`,
-      toLabel: p2.label || `P${((i + 1) % n) + 1}`,
+      fromLabel: p1.label || `${defaultPrefix}${i + 1}`,
+      toLabel: p2.label || `${defaultPrefix}${((i + 1) % n) + 1}`,
       dx,
       dy,
       lengthGrid: len,
@@ -297,8 +393,8 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
 
     shoelaceRows.push({
       index: i,
-      p1Label: p1.label || `P${i + 1}`,
-      p2Label: p2.label || `P${((i + 1) % n) + 1}`,
+      p1Label: p1.label || `${defaultPrefix}${i + 1}`,
+      p2Label: p2.label || `${defaultPrefix}${((i + 1) % n) + 1}`,
       x1: p1.x,
       y1: p1.y,
       x2: p2.x,
@@ -317,7 +413,9 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
       if (e.lengthGrid <= dupEdgeTol) {
         hasDuplicateEdge = true;
         issues.push(
-          `Duplicate or zero-length edge between ${e.fromLabel} and ${e.toLabel}.`
+          isOuter
+            ? `Duplicate or zero-length edge between ${e.fromLabel} and ${e.toLabel}.`
+            : `${ringName}: duplicate or zero-length edge between ${e.fromLabel} and ${e.toLabel}.`
         );
       }
     }
@@ -332,7 +430,11 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
   const areaDegenerateTol = perimeterGrid === 0 ? 0 : 1e-11 * perimeterGrid * perimeterGrid;
   const isDegenerate = n < 3 || perimeterGrid === 0 || areaGrid <= areaDegenerateTol;
   if (n >= 3 && isDegenerate) {
-    issues.push('Degenerate polygon: vertices are collinear or enclosure has zero net area.');
+    issues.push(
+      isOuter
+        ? 'Degenerate polygon: vertices are collinear or enclosure has zero net area.'
+        : `${ringName}: degenerate hole with collinear vertices or zero area.`
+    );
   }
 
   // Self-intersection test across all non-adjacent edge pairs
@@ -359,7 +461,9 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
   const isSimple = intersections.length === 0;
   if (!isSimple) {
     issues.push(
-      `Self-intersecting boundary detected (${intersections.length} crossing${intersections.length > 1 ? 's' : ''}). Signed Shoelace area cancels opposite-wound loops; area centroid and interior angles are undefined until vertices are reordered into a simple polygon.`
+      isOuter
+        ? `Self-intersecting boundary detected (${intersections.length} crossing${intersections.length > 1 ? 's' : ''}). Signed Shoelace area cancels opposite-wound loops; area centroid and interior angles are undefined until vertices are reordered into a simple polygon.`
+        : `${ringName}: self-intersecting courtyard ring detected (${intersections.length} crossing${intersections.length > 1 ? 's' : ''}).`
     );
   }
 
@@ -404,15 +508,12 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
     }
   }
 
-  const areaMetersSq = areaGrid * scale * scale;
-  const conversions = convertAreaFromSquareMeters(areaMetersSq);
-
   return {
-    isValid: issues.length === 0,
-    isSimple,
-    isDegenerate,
-    issues,
     vertexCount: n,
+    hasNonFinite,
+    hasDuplicateEdge,
+    isDegenerate,
+    isSimple,
     signedAreaGrid,
     areaGrid,
     exactAreaGrid,
@@ -433,6 +534,245 @@ export function analyzePolygon(vertices: Point2D[], coordScaleMeters = 10): Poly
     interiorAnglesDeg,
     shoelaceRows,
     intersections,
+    issues,
+  };
+}
+
+/**
+ * Analyze polygon geometry using the Shoelace formula, edge distances, interior angles,
+ * area centroid, optional internal polygon holes, and topological validation checks.
+ */
+export function analyzePolygon(
+  vertices: Point2D[],
+  coordScaleMeters = 10,
+  holeRings: Point2D[][] = []
+): PolygonAnalysis {
+  const scale = Number.isFinite(coordScaleMeters) && coordScaleMeters > 0 ? coordScaleMeters : 1;
+  const outer = analyzeSingleRing(vertices, scale, true, 'Outer boundary', 'P');
+  const issues = [...outer.issues];
+  const holeIntersections: IntersectionPoint[] = [];
+  const holes: HoleAnalysis[] = [];
+
+  let holesAreaGrid = 0;
+  let exactHolesAreaGrid: Rational | null = R_ZERO;
+  let holesPerimeterGrid = 0;
+
+  for (let hIdx = 0; hIdx < holeRings.length; hIdx++) {
+    const ringPts = holeRings[hIdx] ?? [];
+    const ringLabel = `Courtyard ${hIdx + 1}`;
+    const ringRes = analyzeSingleRing(ringPts, scale, false, ringLabel, `H${hIdx + 1}.`);
+    const ringIssues = [...ringRes.issues];
+
+    let isInsideOuter = false;
+    if (
+      outer.vertexCount >= 3 &&
+      !outer.hasNonFinite &&
+      outer.isSimple &&
+      !outer.isDegenerate &&
+      ringRes.vertexCount >= 3 &&
+      !ringRes.hasNonFinite &&
+      !ringRes.hasDuplicateEdge &&
+      !ringRes.isDegenerate
+    ) {
+      let crossesOuter = false;
+      for (let i = 0; i < ringPts.length; i++) {
+        const a1 = ringPts[i]!;
+        const a2 = ringPts[(i + 1) % ringPts.length]!;
+        for (let j = 0; j < vertices.length; j++) {
+          const b1 = vertices[j]!;
+          const b2 = vertices[(j + 1) % vertices.length]!;
+          const hit = segmentIntersection(a1, a2, b1, b2);
+          if (hit) {
+            crossesOuter = true;
+            holeIntersections.push({ edgeA: i, edgeB: j, x: hit.x, y: hit.y });
+          }
+        }
+      }
+
+      let allPointsInside = !crossesOuter;
+      if (allPointsInside) {
+        for (let i = 0; i < ringPts.length; i++) {
+          const v = ringPts[i]!;
+          const next = ringPts[(i + 1) % ringPts.length]!;
+          if (
+            pointInPolygonState(v.x, v.y, vertices) !== 'inside' ||
+            pointInPolygonState((v.x + next.x) / 2, (v.y + next.y) / 2, vertices) !== 'inside'
+          ) {
+            allPointsInside = false;
+            break;
+          }
+        }
+      }
+
+      if (allPointsInside) {
+        for (const ov of vertices) {
+          if (pointInPolygonState(ov.x, ov.y, ringPts) === 'inside') {
+            allPointsInside = false;
+            break;
+          }
+        }
+      }
+
+      isInsideOuter = allPointsInside;
+      if (!isInsideOuter) {
+        ringIssues.push(
+          crossesOuter
+            ? `${ringLabel} intersects or extends outside the outer parcel boundary.`
+            : `${ringLabel} lies outside or on the outer parcel boundary.`
+        );
+      }
+    } else if (ringRes.issues.length === 0) {
+      ringIssues.push(
+        `${ringLabel} containment cannot be verified until the outer boundary is a valid simple polygon.`
+      );
+    }
+
+    holesAreaGrid += ringRes.areaGrid;
+    holesPerimeterGrid += ringRes.perimeterGrid;
+    if (ringRes.exactAreaGrid && exactHolesAreaGrid) {
+      exactHolesAreaGrid = addR(exactHolesAreaGrid, ringRes.exactAreaGrid);
+    } else {
+      exactHolesAreaGrid = null;
+    }
+
+    for (const iss of ringIssues) {
+      issues.push(iss);
+    }
+
+    holes.push({
+      index: hIdx,
+      vertexCount: ringRes.vertexCount,
+      signedAreaGrid: ringRes.signedAreaGrid,
+      areaGrid: ringRes.areaGrid,
+      exactAreaGrid: ringRes.exactAreaGrid,
+      winding: ringRes.winding,
+      perimeterGrid: ringRes.perimeterGrid,
+      perimeterMeters: ringRes.perimeterMeters,
+      centroid: ringRes.centroid,
+      isSimple: ringRes.isSimple,
+      isDegenerate: ringRes.isDegenerate,
+      isInsideOuter,
+      issues: ringIssues,
+      edges: ringRes.edges,
+      intersections: ringRes.intersections,
+      conversions: convertAreaFromSquareMeters(ringRes.areaGrid * scale * scale),
+    });
+  }
+
+  // Pairwise intersection and nesting validation across internal holes
+  for (let i = 0; i < holeRings.length; i++) {
+    const hA = holeRings[i] ?? [];
+    const resA = holes[i]!;
+    if (hA.length < 3 || resA.isDegenerate) continue;
+
+    for (let j = i + 1; j < holeRings.length; j++) {
+      const hB = holeRings[j] ?? [];
+      const resB = holes[j]!;
+      if (hB.length < 3 || resB.isDegenerate) continue;
+
+      let crossed = false;
+      for (let ei = 0; ei < hA.length; ei++) {
+        const a1 = hA[ei]!;
+        const a2 = hA[(ei + 1) % hA.length]!;
+        for (let ej = 0; ej < hB.length; ej++) {
+          const b1 = hB[ej]!;
+          const b2 = hB[(ej + 1) % hB.length]!;
+          const hit = segmentIntersection(a1, a2, b1, b2);
+          if (hit) {
+            crossed = true;
+            holeIntersections.push({ edgeA: ei, edgeB: ej, x: hit.x, y: hit.y });
+          }
+        }
+      }
+      if (crossed) {
+        issues.push(`Courtyard ${i + 1} intersects Courtyard ${j + 1}.`);
+      } else if (
+        pointInPolygonState(hA[0]!.x, hA[0]!.y, hB) !== 'outside' ||
+        pointInPolygonState(hB[0]!.x, hB[0]!.y, hA) !== 'outside'
+      ) {
+        issues.push(`Courtyard ${i + 1} overlaps or encloses Courtyard ${j + 1}.`);
+      }
+    }
+  }
+
+  const outerAreaGrid = outer.areaGrid;
+  const rawNetAreaGrid = outerAreaGrid - holesAreaGrid;
+  if (
+    holes.length > 0 &&
+    !outer.hasNonFinite &&
+    outer.isSimple &&
+    !outer.isDegenerate &&
+    rawNetAreaGrid <= (outer.perimeterGrid === 0 ? 0 : 1e-11 * outer.perimeterGrid * outer.perimeterGrid)
+  ) {
+    issues.push('Excluded courtyard hole area equals or exceeds the outer boundary area.');
+  }
+
+  const areaGrid = outer.hasNonFinite ? 0 : Math.max(0, rawNetAreaGrid);
+  const exactAreaGrid =
+    !outer.hasNonFinite && outer.exactAreaGrid && exactHolesAreaGrid && rawNetAreaGrid >= 0
+      ? absR(subR(outer.exactAreaGrid, exactHolesAreaGrid))
+      : null;
+
+  // Composite net area-weighted centroid: (C_out * A_out - sum(C_hole * A_hole)) / netArea
+  let centroid: { x: number; y: number } | null = null;
+  if (holes.length === 0) {
+    centroid = outer.centroid;
+  } else if (
+    issues.length === 0 &&
+    outer.centroid &&
+    areaGrid > 0 &&
+    holes.every((h) => h.centroid !== null)
+  ) {
+    let mx = outer.centroid.x * outerAreaGrid;
+    let my = outer.centroid.y * outerAreaGrid;
+    for (const h of holes) {
+      mx -= h.centroid!.x * h.areaGrid;
+      my -= h.centroid!.y * h.areaGrid;
+    }
+    centroid = { x: mx / areaGrid, y: my / areaGrid };
+  }
+
+  const outerConversions = convertAreaFromSquareMeters(
+    outer.hasNonFinite ? 0 : outerAreaGrid * scale * scale
+  );
+  const holesConversions = convertAreaFromSquareMeters(
+    outer.hasNonFinite ? 0 : holesAreaGrid * scale * scale
+  );
+  const conversions = convertAreaFromSquareMeters(areaGrid * scale * scale);
+  const totalPerimeterGrid = outer.perimeterGrid + holesPerimeterGrid;
+
+  return {
+    isValid: issues.length === 0,
+    isSimple: outer.isSimple && holeIntersections.length === 0 && holes.every((h) => h.isSimple),
+    isDegenerate: outer.isDegenerate,
+    issues,
+    vertexCount: outer.vertexCount,
+    signedAreaGrid: outer.signedAreaGrid,
+    areaGrid,
+    exactAreaGrid,
+    outerAreaGrid,
+    exactOuterAreaGrid: outer.exactAreaGrid,
+    outerConversions,
+    holesAreaGrid,
+    exactHolesAreaGrid,
+    holesConversions,
+    winding: outer.winding,
+    perimeterGrid: outer.perimeterGrid,
+    perimeterMeters: outer.perimeterMeters,
+    holesPerimeterGrid,
+    holesPerimeterMeters: holesPerimeterGrid * scale,
+    totalPerimeterGrid,
+    totalPerimeterMeters: totalPerimeterGrid * scale,
+    centroid,
+    vertexMean: outer.vertexMean,
+    boundingBox: outer.boundingBox,
+    edges: outer.edges,
+    interiorAnglesDeg: outer.interiorAnglesDeg,
+    shoelaceRows: outer.shoelaceRows,
+    intersections: outer.intersections,
+    holeIntersections,
+    holeCount: holes.length,
+    holes,
     conversions,
   };
 }

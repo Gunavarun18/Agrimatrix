@@ -1,5 +1,5 @@
 import { createInitialWorkspaceProject } from '../data/presets';
-import type { NumberDisplayMode, ThemeMode, WorkspaceProject } from '../types/agrimatrix';
+import type { NumberDisplayMode, Point2D, ThemeMode, WorkspaceProject } from '../types/agrimatrix';
 
 const WORKSPACE_STORAGE_KEY = 'agrimatrix.workspace.v1';
 const THEME_STORAGE_KEY = 'agrimatrix.theme.v1';
@@ -71,6 +71,15 @@ function isStringArray(val: unknown): val is string[] {
   return Array.isArray(val) && val.every((v) => typeof v === 'string');
 }
 
+function parseFiniteCoord(val: unknown): number {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  return NaN;
+}
+
 function sanitizeWorkspaceProject(
   candidate: WorkspaceProject,
   options?: { preserveId?: boolean; preserveUpdatedAt?: boolean; rejectInvalidScale?: boolean }
@@ -94,8 +103,8 @@ function sanitizeWorkspaceProject(
   const vertices = candidate.field.vertices.map((v, idx) => ({
     id: typeof v?.id === 'string' ? v.id : `v-${idx}`,
     label: typeof v?.label === 'string' ? v.label : `P${idx + 1}`,
-    x: Number(v?.x),
-    y: Number(v?.y),
+    x: parseFiniteCoord(v?.x),
+    y: parseFiniteCoord(v?.y),
   }));
 
   if (vertices.some((v) => !Number.isFinite(v.x) || !Number.isFinite(v.y))) {
@@ -103,6 +112,42 @@ function sanitizeWorkspaceProject(
       error: 'Project contains non-finite vertex coordinates.',
       repaired: false,
     };
+  }
+
+  let sanitizedHoles: Point2D[][] | undefined;
+  const rawHoles = (candidate.field as { holes?: unknown }).holes;
+  if (rawHoles !== undefined) {
+    if (!Array.isArray(rawHoles)) {
+      repaired = true;
+    } else {
+      sanitizedHoles = [];
+      for (let hIdx = 0; hIdx < rawHoles.length; hIdx++) {
+        const rawRing = rawHoles[hIdx];
+        if (!Array.isArray(rawRing)) {
+          repaired = true;
+          continue;
+        }
+        const ring: Point2D[] = rawRing.map((v, vIdx) => {
+          const item = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+          return {
+            id: typeof item.id === 'string' ? item.id : `h-${hIdx}-${vIdx}`,
+            label: typeof item.label === 'string' ? item.label : `H${hIdx + 1}.${vIdx + 1}`,
+            x: parseFiniteCoord(item.x),
+            y: parseFiniteCoord(item.y),
+          };
+        });
+        if (ring.some((v) => !Number.isFinite(v.x) || !Number.isFinite(v.y))) {
+          return {
+            error: 'Project contains non-finite courtyard hole vertex coordinates.',
+            repaired: false,
+          };
+        }
+        sanitizedHoles.push(ring);
+      }
+      if (sanitizedHoles.length === 0) {
+        sanitizedHoles = undefined;
+      }
+    }
   }
 
   const rawLab = candRec.matrixLab as Record<string, unknown> | undefined;
@@ -154,6 +199,7 @@ function sanitizeWorkspaceProject(
       ...candidate.field,
       coordScaleMeters,
       vertices,
+      holes: sanitizedHoles,
     },
     transforms: validTransforms,
     matrixLab: validLab ? candidate.matrixLab : template.matrixLab,

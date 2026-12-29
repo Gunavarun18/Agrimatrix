@@ -716,4 +716,112 @@ describe('Independent Cross-Checks & Numerical Edge Cases', () => {
       expect(restored[i]!.y).toBeCloseTo(field.vertices[i]!.y, 11);
     }
   });
+
+  it('computes net area, composite centroid, perimeters, and validation for polygons with internal holes', () => {
+    const outerSq = [
+      { id: 'o1', label: 'P1', x: 0, y: 0 },
+      { id: 'o2', label: 'P2', x: 10, y: 0 },
+      { id: 'o3', label: 'P3', x: 10, y: 10 },
+      { id: 'o4', label: 'P4', x: 0, y: 10 },
+    ];
+    const centerHole = [
+      { id: 'c1', label: 'H1', x: 3, y: 3 },
+      { id: 'c2', label: 'H2', x: 3, y: 7 },
+      { id: 'c3', label: 'H3', x: 7, y: 7 },
+      { id: 'c4', label: 'H4', x: 7, y: 3 },
+    ];
+    const sym = analyzePolygon(outerSq, 10, [centerHole]);
+    expect(sym.isValid).toBe(true);
+    expect(sym.holeCount).toBe(1);
+    expect(sym.outerAreaGrid).toBe(100);
+    expect(sym.holesAreaGrid).toBe(16);
+    expect(sym.areaGrid).toBe(84);
+    expect(sym.exactAreaGrid).toEqual({ num: 84n, den: 1n });
+    expect(sym.perimeterMeters).toBe(400);
+    expect(sym.holesPerimeterMeters).toBe(160);
+    expect(sym.totalPerimeterMeters).toBe(560);
+    expect(sym.centroid?.x).toBeCloseTo(5, 12);
+    expect(sym.centroid?.y).toBeCloseTo(5, 12);
+
+    // Off-center hole (2x2 centered at (7, 7), area 4) shifts net centroid away from (7, 7)
+    const offsetHole = [
+      { id: 'oh1', label: 'H1', x: 6, y: 6 },
+      { id: 'oh2', label: 'H2', x: 6, y: 8 },
+      { id: 'oh3', label: 'H3', x: 8, y: 8 },
+      { id: 'oh4', label: 'H4', x: 8, y: 6 },
+    ];
+    const asym = analyzePolygon(outerSq, 1, [offsetHole]);
+    expect(asym.isValid).toBe(true);
+    expect(asym.areaGrid).toBe(96);
+    const expectedCentroid = (5 * 100 - 7 * 4) / 96;
+    expect(asym.centroid?.x).toBeCloseTo(expectedCentroid, 12);
+    expect(asym.centroid?.y).toBeCloseTo(expectedCentroid, 12);
+
+    // Hole outside outer boundary fails containment validation
+    const outsideHole = [
+      { id: 'x1', label: 'H1', x: 12, y: 2 },
+      { id: 'x2', label: 'H2', x: 14, y: 2 },
+      { id: 'x3', label: 'H3', x: 14, y: 4 },
+    ];
+    const outsideRes = analyzePolygon(outerSq, 1, [outsideHole]);
+    expect(outsideRes.isValid).toBe(false);
+    expect(outsideRes.holes[0]?.isInsideOuter).toBe(false);
+    expect(outsideRes.centroid).toBeNull();
+
+    // Hole crossing outer boundary is flagged
+    const crossingHole = [
+      { id: 'k1', label: 'H1', x: 5, y: 5 },
+      { id: 'k2', label: 'H2', x: 12, y: 5 },
+      { id: 'k3', label: 'H3', x: 12, y: 8 },
+    ];
+    const crossingRes = analyzePolygon(outerSq, 1, [crossingHole]);
+    expect(crossingRes.isValid).toBe(false);
+    expect(crossingRes.holeIntersections.length).toBeGreaterThan(0);
+
+    // Overlapping holes are rejected
+    const hA = [
+      { id: 'a1', label: 'A1', x: 2, y: 2 },
+      { id: 'a2', label: 'A2', x: 2, y: 6 },
+      { id: 'a3', label: 'A3', x: 6, y: 6 },
+      { id: 'a4', label: 'A4', x: 6, y: 2 },
+    ];
+    const hB = [
+      { id: 'b1', label: 'B1', x: 4, y: 4 },
+      { id: 'b2', label: 'B2', x: 4, y: 8 },
+      { id: 'b3', label: 'B3', x: 8, y: 8 },
+      { id: 'b4', label: 'B4', x: 8, y: 4 },
+    ];
+    expect(analyzePolygon(outerSq, 1, [hA, hB]).isValid).toBe(false);
+  });
+
+  it('verifies Aurora University Area vs Building Area geometry and area scaling', () => {
+    const auroraNet = SAMPLE_FIELDS.find((f) => f.id === 'aurora-university-area')!;
+    const auroraFull = SAMPLE_FIELDS.find((f) => f.id === 'aurora-university-building-area')!;
+    expect(auroraNet).toBeDefined();
+    expect(auroraFull).toBeDefined();
+
+    const netStats = analyzePolygon(auroraNet.vertices, auroraNet.coordScaleMeters, auroraNet.holes);
+    const fullStats = analyzePolygon(
+      auroraFull.vertices,
+      auroraFull.coordScaleMeters,
+      auroraFull.holes
+    );
+
+    expect(netStats.isValid).toBe(true);
+    expect(fullStats.isValid).toBe(true);
+    expect(netStats.holeCount).toBe(4);
+    expect(fullStats.holeCount).toBe(0);
+    expect(netStats.perimeterMeters).toBeCloseTo(fullStats.perimeterMeters, 9);
+    expect(netStats.outerAreaGrid).toBeCloseTo(fullStats.areaGrid, 9);
+    expect(netStats.holesAreaGrid).toBeGreaterThan(3500);
+    expect(netStats.areaGrid).toBeCloseTo(fullStats.areaGrid - netStats.holesAreaGrid, 9);
+    expect(netStats.areaGrid).toBeLessThan(fullStats.areaGrid);
+
+    const scaleStep = { ...createDefaultTransformStep('scale', 'au-s'), sx: 1.5, sy: 0.5 };
+    const comp = composeTransforms([scaleStep]);
+    const scaledVerts = applyMatrixToPoints(auroraNet.vertices, comp.composite);
+    const scaledHoles = auroraNet.holes!.map((ring) => applyMatrixToPoints(ring, comp.composite));
+    const scaledStats = analyzePolygon(scaledVerts, auroraNet.coordScaleMeters, scaledHoles);
+    expect(scaledStats.areaGrid).toBeCloseTo(Math.abs(comp.determinant2x2) * netStats.areaGrid, 9);
+  });
 });

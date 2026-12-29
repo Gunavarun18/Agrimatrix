@@ -650,4 +650,84 @@ test.describe('AgriMatrix Complete End-to-End Interaction Audit', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Aurora University Area & Building Area presets, courtyard cutouts, editing, CSV & save persistence', async ({
+    page,
+  }) => {
+    const { consoleErrors, passiveWarnings, pageErrors } = attachConsoleGuards(page);
+
+    await page.locator('#unit-select').selectOption('m2');
+
+    const sampleSelect = page.getByLabel('Load sample agricultural parcel');
+    await expect(sampleSelect.locator('option', { hasText: 'Aurora University Area' })).toHaveCount(1);
+    await expect(
+      sampleSelect.locator('option', { hasText: 'Aurora University Building Area' })
+    ).toHaveCount(1);
+
+    // 1. Load Aurora University Area (4 courtyard holes)
+    await sampleSelect.selectOption('aurora-university-area');
+    await expect(page.locator('#field-parcel-name')).toHaveValue('Aurora University Area');
+    await expect(page.getByText(/Valid \(4 Holes\)/i)).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Courtyard 1 (4)' })).toBeVisible();
+
+    const netMetricText = await page.getByText(/Net \d+\.\d+ m²/).textContent();
+    const netMeters = Number(/Net (\d+\.\d+) m²/.exec(netMetricText ?? '')?.[1] ?? '0');
+    expect(netMeters).toBeGreaterThan(7000);
+    expect(netMeters).toBeLessThan(9500);
+
+    const auroraNetPerim = await page
+      .getByText(/Outer \d+\.\d+ m · Internal \d+\.\d+ m \(4 holes\)/)
+      .textContent();
+    expect(auroraNetPerim).toContain('462.47 m');
+
+    // CSV includes Ring column + Hole rings
+    const csvPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: /CSV/i }).click();
+    const csvText = await readDownloadText(await csvPromise);
+    expect(csvText).toContain('Index,Label,X_Grid,Y_Grid,X_Meters,Y_Meters,Ring');
+    expect(csvText).toContain('Outer');
+    expect(csvText).toContain('Hole_1');
+    expect(csvText).toContain('Hole_4');
+
+    // 2. Switch to Aurora University Building Area (no holes, full outer enclosed area)
+    await sampleSelect.selectOption('aurora-university-building-area');
+    await expect(page.locator('#field-parcel-name')).toHaveValue('Aurora University Building Area');
+    await expect(page.getByRole('tab', { name: 'Courtyard 1 (4)' })).toHaveCount(0);
+    const fullAreaText = await page.getByText(/\d+\.\d+ m²/).first().textContent();
+    const fullMeters = Number(/(\d+\.\d+) m²/.exec(fullAreaText ?? '')?.[1] ?? '0');
+    expect(fullMeters).toBeGreaterThan(netMeters);
+
+    // 3. Switch back to Aurora University Area, edit Courtyard 1 vertex -> net area updates live, save & reload
+    await sampleSelect.selectOption('aurora-university-area');
+    await page.getByRole('tab', { name: 'Courtyard 1 (4)' }).click();
+    const h13x = page.getByLabel('X coordinate for H1.3');
+    await expect(h13x).toBeVisible();
+    await h13x.fill('65');
+    const updatedNetText = await page.getByText(/Net \d+\.\d+ m²/).textContent();
+    const updatedMeters = Number(/Net (\d+\.\d+) m²/.exec(updatedNetText ?? '')?.[1] ?? '0');
+    expect(updatedMeters).not.toBeCloseTo(netMeters, 1);
+
+    await page.getByRole('button', { name: /Save\*/i }).click();
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+    await page.reload();
+    await expect(page.locator('#field-parcel-name')).toHaveValue('Aurora University Area');
+    await expect(page.getByText(/Valid \(4 Holes\)/i)).toBeVisible();
+
+    // Responsive check across Desktop, Tablet, Mobile
+    for (const vp of [
+      { width: 1280, height: 800 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(passiveWarnings).toEqual([]);
+  });
 });

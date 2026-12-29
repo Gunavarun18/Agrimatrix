@@ -59,6 +59,8 @@ export interface FieldParcel {
   soilNote: string;
   coordScaleMeters: number;
   vertices: Point2D[];
+  /** Optional internal excluded courtyard / void polygon rings in the same coordinate units. */
+  holes?: Point2D[][];
 }
 
 export interface RegressionPoint {

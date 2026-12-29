@@ -44,7 +44,10 @@ interface TransformationStudioModuleProps {
   preferredUnit: AreaUnit;
   displayMode: NumberDisplayMode;
   onChangeTransforms: (next: TransformStep[]) => void;
-  onCommitTransformedField: (nextVertices: FieldParcel['vertices']) => void;
+  onCommitTransformedField: (
+    nextVertices: FieldParcel['vertices'],
+    nextHoles?: FieldParcel['holes']
+  ) => void;
 }
 
 export const TransformationStudioModule: React.FC<TransformationStudioModuleProps> = ({
@@ -61,8 +64,8 @@ export const TransformationStudioModule: React.FC<TransformationStudioModuleProp
   const [paramDrafts, setParamDrafts] = useState<Record<string, string>>({});
 
   const originalAnalysis = useMemo(
-    () => analyzePolygon(field.vertices, field.coordScaleMeters),
-    [field.vertices, field.coordScaleMeters]
+    () => analyzePolygon(field.vertices, field.coordScaleMeters, field.holes),
+    [field.vertices, field.coordScaleMeters, field.holes]
   );
 
   const composed = useMemo(() => composeTransforms(transforms), [transforms]);
@@ -72,14 +75,26 @@ export const TransformationStudioModule: React.FC<TransformationStudioModuleProp
     [field.vertices, composed.composite]
   );
 
+  const transformedHoles = useMemo(
+    () =>
+      field.holes && field.holes.length > 0
+        ? field.holes.map((ring) => applyMatrixToPoints(ring, composed.composite))
+        : undefined,
+    [field.holes, composed.composite]
+  );
+
   const hasProjectiveSingularity = useMemo(
-    () => transformedVertices.some((v) => !Number.isFinite(v.x) || !Number.isFinite(v.y)),
-    [transformedVertices]
+    () =>
+      transformedVertices.some((v) => !Number.isFinite(v.x) || !Number.isFinite(v.y)) ||
+      (transformedHoles ?? []).some((ring) =>
+        ring.some((v) => !Number.isFinite(v.x) || !Number.isFinite(v.y))
+      ),
+    [transformedVertices, transformedHoles]
   );
 
   const transformedAnalysis = useMemo(
-    () => analyzePolygon(transformedVertices, field.coordScaleMeters),
-    [transformedVertices, field.coordScaleMeters]
+    () => analyzePolygon(transformedVertices, field.coordScaleMeters, transformedHoles),
+    [transformedVertices, field.coordScaleMeters, transformedHoles]
   );
 
   const safeCanvasVertices = useMemo(
@@ -90,10 +105,27 @@ export const TransformationStudioModule: React.FC<TransformationStudioModuleProp
     [hasProjectiveSingularity, transformedVertices]
   );
 
+  const safeCanvasHoles = useMemo(
+    () =>
+      transformedHoles?.map((ring) =>
+        hasProjectiveSingularity
+          ? ring.filter((v) => Number.isFinite(v.x) && Number.isFinite(v.y))
+          : ring
+      ),
+    [hasProjectiveSingularity, transformedHoles]
+  );
+
   const inverseRestoredVertices = useMemo(() => {
     if (!showInversePreview || composed.isSingular || !composed.inverse) return null;
     return applyMatrixToPoints(transformedVertices, composed.inverse);
   }, [showInversePreview, composed.isSingular, composed.inverse, transformedVertices]);
+
+  const inverseRestoredHoles = useMemo(() => {
+    if (!showInversePreview || composed.isSingular || !composed.inverse || !transformedHoles) {
+      return null;
+    }
+    return transformedHoles.map((ring) => applyMatrixToPoints(ring, composed.inverse!));
+  }, [showInversePreview, composed.isSingular, composed.inverse, transformedHoles]);
 
   const handleDraftParam = (
     key: string,
@@ -162,21 +194,30 @@ export const TransformationStudioModule: React.FC<TransformationStudioModuleProp
   };
 
   const handleCommit = () => {
-    onCommitTransformedField(transformedVertices);
+    onCommitTransformedField(transformedVertices, transformedHoles);
     setCommitFeedback('Transformed coordinates written to Field Mapper.');
     setTimeout(() => setCommitFeedback(null), 2500);
   };
 
   const handleExportCSV = () => {
+    const holeRows = (field.holes ?? []).flatMap((ring, hIdx) =>
+      ring.map((v, vIdx) => {
+        const tv = transformedHoles?.[hIdx]?.[vIdx];
+        return [`Hole_${hIdx + 1}:${v.label}`, v.x, v.y, tv?.x ?? NaN, tv?.y ?? NaN];
+      })
+    );
     const csv = toCSV(
       ['Label', 'Orig_X', 'Orig_Y', 'Transformed_X', 'Transformed_Y'],
-      field.vertices.map((v, i) => [
-        v.label,
-        v.x,
-        v.y,
-        transformedVertices[i]!.x,
-        transformedVertices[i]!.y,
-      ])
+      [
+        ...field.vertices.map((v, i) => [
+          v.label,
+          v.x,
+          v.y,
+          transformedVertices[i]!.x,
+          transformedVertices[i]!.y,
+        ]),
+        ...holeRows,
+      ]
     );
     downloadTextFile(`${field.id}-transformed.csv`, csv, 'text/csv;charset=utf-8');
   };
@@ -308,10 +349,12 @@ export const TransformationStudioModule: React.FC<TransformationStudioModuleProp
             )}
             <FieldCanvas
               vertices={inverseRestoredVertices ?? safeCanvasVertices}
+              holes={inverseRestoredHoles ?? safeCanvasHoles}
               analysis={inverseRestoredVertices ? originalAnalysis : transformedAnalysis}
               coordScaleMeters={field.coordScaleMeters}
               editable={false}
               comparisonVertices={field.vertices}
+              comparisonHoles={field.holes}
               comparisonLabel="Original Field"
               primaryLabel={inverseRestoredVertices ? 'Restored M⁻¹(MP)' : 'Transformed M·P'}
               basisVectors={basisVectors}

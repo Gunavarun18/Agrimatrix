@@ -221,4 +221,72 @@ describe('AgriMatrix Full UI & Workflow Integration Tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Open Field Mapper/i }));
     expect(screen.getByText('Interactive Field Parcel Mapper')).toBeInTheDocument();
   });
+
+  it('loads Aurora University presets, calculates net vs full area, and preserves holes across JSON import', () => {
+    render(<App />);
+    const sampleSelect = screen.getByLabelText(/Load sample agricultural parcel/i) as HTMLSelectElement;
+    const optionTexts = Array.from(sampleSelect.options).map((o) => o.text);
+    expect(optionTexts).toContain('Aurora University Area');
+    expect(optionTexts).toContain('Aurora University Building Area');
+    expect(optionTexts).toContain('North Pivot Loam (Trapezoid)');
+
+    fireEvent.change(sampleSelect, { target: { value: 'aurora-university-area' } });
+    expect(screen.getByText(/Valid \(4 Holes\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Courtyard 1 \(4\)/i })).toBeInTheDocument();
+    const netText = screen.getByText(/Net \d+\.\d+ m²/i).textContent ?? '';
+    const netMatch = /Net (\d+\.\d+) m²/.exec(netText);
+    expect(netMatch).not.toBeNull();
+
+    fireEvent.change(sampleSelect, { target: { value: 'aurora-university-building-area' } });
+    expect(screen.getByText(/Valid Simple Polygon/i)).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Courtyard 1/i })).toBeNull();
+
+    const imported = validateImportedProjectJson(
+      JSON.stringify({
+        id: 'au-saved',
+        name: 'Aurora Saved',
+        field: {
+          id: 'aurora-university-area',
+          name: 'Aurora University Area',
+          cropType: 'Campus',
+          soilNote: 'Approx',
+          coordScaleMeters: 1,
+          vertices: [
+            { id: '1', label: 'P1', x: 0, y: 0 },
+            { id: '2', label: 'P2', x: 100, y: 0 },
+            { id: '3', label: 'P3', x: 100, y: 60 },
+            { id: '4', label: 'P4', x: 0, y: 60 },
+          ],
+          holes: [
+            [
+              { id: 'h1', label: 'H1.1', x: 20, y: 20 },
+              { id: 'h2', label: 'H1.2', x: 20, y: 40 },
+              { id: 'h3', label: 'H1.3', x: 40, y: 40 },
+              { id: 'h4', label: 'H1.4', x: 40, y: 20 },
+            ],
+          ],
+        },
+        transforms: [],
+      })
+    );
+    expect(imported.project?.field.holes).toHaveLength(1);
+
+    const badHole = validateImportedProjectJson(
+      JSON.stringify({
+        id: 'au-bad',
+        name: 'Aurora Bad Hole',
+        field: {
+          id: 'aurora-bad',
+          name: 'Bad',
+          cropType: 'Campus',
+          soilNote: 'Bad',
+          coordScaleMeters: 1,
+          vertices: [{ id: '1', label: 'P1', x: 0, y: 0 }],
+          holes: [[{ id: 'h1', label: 'H1', x: null, y: 10 }]],
+        },
+        transforms: [],
+      })
+    );
+    expect(badHole.error).toContain('hole');
+  });
 });

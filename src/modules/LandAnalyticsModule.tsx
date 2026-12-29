@@ -37,8 +37,8 @@ export const LandAnalyticsModule: React.FC<LandAnalyticsModuleProps> = ({
   const [copiedSummary, setCopiedSummary] = useState(false);
 
   const analysis = useMemo(
-    () => analyzePolygon(field.vertices, field.coordScaleMeters),
-    [field.vertices, field.coordScaleMeters]
+    () => analyzePolygon(field.vertices, field.coordScaleMeters, field.holes),
+    [field.vertices, field.coordScaleMeters, field.holes]
   );
 
   const composed = useMemo(() => composeTransforms(transforms), [transforms]);
@@ -71,8 +71,9 @@ export const LandAnalyticsModule: React.FC<LandAnalyticsModuleProps> = ({
       [0, 0, 1],
     ];
     const pts = applyMatrixToPoints(field.vertices, m3);
-    return analyzePolygon(pts, field.coordScaleMeters);
-  }, [numericTest2x2, field.vertices, field.coordScaleMeters]);
+    const holes = field.holes?.map((ring) => applyMatrixToPoints(ring, m3));
+    return analyzePolygon(pts, field.coordScaleMeters, holes);
+  }, [numericTest2x2, field.vertices, field.coordScaleMeters, field.holes]);
 
   const syncWithStudio = () => {
     const l = composed.linear2x2;
@@ -120,11 +121,17 @@ export const LandAnalyticsModule: React.FC<LandAnalyticsModuleProps> = ({
         isValid: analysis.isValid,
         winding: analysis.winding,
         areaGrid: analysis.areaGrid,
+        outerAreaGrid: analysis.outerAreaGrid,
+        holesAreaGrid: analysis.holesAreaGrid,
+        holeCount: analysis.holeCount,
         conversions: analysis.conversions,
         perimeterMeters: analysis.perimeterMeters,
+        holesPerimeterMeters: analysis.holesPerimeterMeters,
+        totalPerimeterMeters: analysis.totalPerimeterMeters,
         centroid: analysis.centroid,
         vertexMean: analysis.vertexMean,
         edges: analysis.edges,
+        holes: analysis.holes,
         interiorAnglesDeg: analysis.interiorAnglesDeg,
       },
     };
@@ -140,7 +147,12 @@ export const LandAnalyticsModule: React.FC<LandAnalyticsModuleProps> = ({
       `AgriMatrix Land Analytics Report — ${field.name}`,
       `Scale: 1 grid unit = ${field.coordScaleMeters} m`,
       `Area: ${analysis.conversions.ha.toFixed(4)} ha | ${analysis.conversions.ac.toFixed(4)} ac | ${analysis.conversions.m2.toFixed(2)} m²`,
-      `Perimeter: ${analysis.perimeterMeters.toFixed(2)} m`,
+      ...(analysis.holeCount > 0
+        ? [
+            `Outer Area: ${analysis.outerConversions.m2.toFixed(2)} m² | Courtyard Holes (${analysis.holeCount}): −${analysis.holesConversions.m2.toFixed(2)} m²`,
+            `Outer Perimeter: ${analysis.perimeterMeters.toFixed(2)} m | Internal Courtyard Perimeter: ${analysis.holesPerimeterMeters.toFixed(2)} m`,
+          ]
+        : [`Perimeter: ${analysis.perimeterMeters.toFixed(2)} m`]),
       `Centroid: ${analysis.centroid ? `(${analysis.centroid.x.toFixed(4)}, ${analysis.centroid.y.toFixed(4)})` : 'N/A'}`,
       `Winding: ${analysis.winding} | Valid: ${analysis.isValid}`,
     ];
@@ -238,6 +250,36 @@ export const LandAnalyticsModule: React.FC<LandAnalyticsModuleProps> = ({
               </strong>
             </span>
           </div>
+          {analysis.holeCount > 0 && (
+            <div className="mt-3 grid grid-cols-2 gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 p-2.5 text-xs sm:grid-cols-4">
+              <div>
+                <div className="text-[10.5px] text-[var(--text-muted)]">Outer Area</div>
+                <div className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+                  {analysis.outerConversions.m2.toFixed(2)} m²
+                </div>
+              </div>
+              <div>
+                <div className="text-[10.5px] text-[var(--text-muted)]">
+                  Courtyards ({analysis.holeCount})
+                </div>
+                <div className="font-mono font-semibold text-[var(--status-warn)] tabular-nums">
+                  −{analysis.holesConversions.m2.toFixed(2)} m²
+                </div>
+              </div>
+              <div>
+                <div className="text-[10.5px] text-[var(--text-muted)]">Outer Perim</div>
+                <div className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+                  {analysis.perimeterMeters.toFixed(2)} m
+                </div>
+              </div>
+              <div>
+                <div className="text-[10.5px] text-[var(--text-muted)]">Internal Perim</div>
+                <div className="font-mono font-semibold text-[var(--text-secondary)] tabular-nums">
+                  {analysis.holesPerimeterMeters.toFixed(2)} m
+                </div>
+              </div>
+            </div>
+          )}
         </PanelCard>
 
         <PanelCard

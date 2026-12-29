@@ -235,7 +235,7 @@ export const ProjectWorkspaceModule: React.FC<ProjectWorkspaceModuleProps> = ({
           <div className="divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] overflow-hidden">
             {projects.map((p) => {
               const isActive = p.id === activeProject.id;
-              const stats = analyzePolygon(p.field.vertices, p.field.coordScaleMeters);
+              const stats = analyzePolygon(p.field.vertices, p.field.coordScaleMeters, p.field.holes);
               return (
                 <div
                   key={p.id}
@@ -251,7 +251,8 @@ export const ProjectWorkspaceModule: React.FC<ProjectWorkspaceModuleProps> = ({
                       {isActive && <Badge tone="lime">Active</Badge>}
                     </div>
                     <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                      {p.field.name} · {p.field.vertices.length} vertices ·{' '}
+                      {p.field.name} · {p.field.vertices.length} vertices
+                      {stats.holeCount > 0 ? ` · ${stats.holeCount} holes` : ''} ·{' '}
                       <span className="font-mono">{stats.conversions.ha.toFixed(3)} ha</span> ·{' '}
                       {p.transforms.length} transform step(s)
                     </div>

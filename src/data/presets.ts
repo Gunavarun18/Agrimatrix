@@ -57,6 +57,60 @@ export const SAMPLE_FIELDS: FieldParcel[] = [
     ],
   },
   {
+    id: 'aurora-university-area',
+    name: 'Aurora University Area',
+    cropType: 'Aurora Deemed University · Net Built Area (Excl. 4 Open Courtyards · Approx.)',
+    soilNote:
+      'Approximate satellite-calibrated survey (1 unit = 1 m; SW P1 = (0,0) origin, +X East, +Y North; ~0.2008 m/px from 50 m Google Maps ruler ticks). Excludes 4 internal courtyards as polygon holes. Screenshot 617.44 m path includes a double-traced South leg on the ~462.5 m outer perimeter.',
+    coordScaleMeters: 1,
+    vertices: [
+      { id: 'au-a-p1', label: 'P1', x: 0, y: 0 },
+      { id: 'au-a-p2', label: 'P2', x: 144.08, y: -47.95 },
+      { id: 'au-a-p3', label: 'P3', x: 168.23, y: 27.05 },
+      { id: 'au-a-p4', label: 'P4', x: 24.16, y: 75.94 },
+    ],
+    holes: [
+      [
+        { id: 'au-h1-1', label: 'H1.1', x: 27.11, y: 41.47 },
+        { id: 'au-h1-2', label: 'H1.2', x: 32.73, y: 58.94 },
+        { id: 'au-h1-3', label: 'H1.3', x: 60.04, y: 49.9 },
+        { id: 'au-h1-4', label: 'H1.4', x: 54.02, y: 32.43 },
+      ],
+      [
+        { id: 'au-h2-1', label: 'H2.1', x: 18.67, y: 14.16 },
+        { id: 'au-h2-2', label: 'H2.2', x: 24.1, y: 31.43 },
+        { id: 'au-h2-3', label: 'H2.3', x: 50.8, y: 22.39 },
+        { id: 'au-h2-4', label: 'H2.4', x: 45.18, y: 4.92 },
+      ],
+      [
+        { id: 'au-h3-1', label: 'H3.1', x: 57.23, y: 2.11 },
+        { id: 'au-h3-2', label: 'H3.2', x: 70.88, y: 53.92 },
+        { id: 'au-h3-3', label: 'H3.3', x: 96.59, y: 45.48 },
+        { id: 'au-h3-4', label: 'H3.4', x: 84.14, y: -7.13 },
+      ],
+      [
+        { id: 'au-h4-1', label: 'H4.1', x: 97.39, y: -7.73 },
+        { id: 'au-h4-2', label: 'H4.2', x: 109.44, y: 31.02 },
+        { id: 'au-h4-3', label: 'H4.3', x: 139.96, y: 20.98 },
+        { id: 'au-h4-4', label: 'H4.4', x: 127.51, y: -17.97 },
+      ],
+    ],
+  },
+  {
+    id: 'aurora-university-building-area',
+    name: 'Aurora University Building Area',
+    cropType: 'Aurora Deemed University · Total Enclosed Envelope (Incl. Courtyards · Approx.)',
+    soilNote:
+      'Approximate satellite-calibrated outer boundary (1 unit = 1 m; SW P1 = (0,0) origin, +X East, +Y North; ~0.2008 m/px from 50 m Google Maps ruler ticks). Includes all internal courtyards and open spaces in total enclosed area.',
+    coordScaleMeters: 1,
+    vertices: [
+      { id: 'au-b-p1', label: 'P1', x: 0, y: 0 },
+      { id: 'au-b-p2', label: 'P2', x: 144.08, y: -47.95 },
+      { id: 'au-b-p3', label: 'P3', x: 168.23, y: 27.05 },
+      { id: 'au-b-p4', label: 'P4', x: 24.16, y: 75.94 },
+    ],
+  },
+  {
     id: 'bowtie-invalid',
     name: 'Self-Intersecting Test Parcel',
     cropType: 'Topology Validation Case',

@@ -122,8 +122,13 @@ export const App: React.FC = () => {
   };
 
   const fieldStats = useMemo(
-    () => analyzePolygon(activeProject.field.vertices, activeProject.field.coordScaleMeters),
-    [activeProject.field.vertices, activeProject.field.coordScaleMeters]
+    () =>
+      analyzePolygon(
+        activeProject.field.vertices,
+        activeProject.field.coordScaleMeters,
+        activeProject.field.holes
+      ),
+    [activeProject.field.vertices, activeProject.field.coordScaleMeters, activeProject.field.holes]
   );
 
   const areaPrefVal = getAreaInUnit(fieldStats.conversions, activeProject.preferredAreaUnit);
@@ -269,10 +274,10 @@ export const App: React.FC = () => {
           onChangeTransforms={(nextTr) =>
             updateActiveProject((p) => ({ ...p, transforms: nextTr }))
           }
-          onCommitTransformedField={(nextVerts) =>
+          onCommitTransformedField={(nextVerts, nextHoles) =>
             updateActiveProject((p) => ({
               ...p,
-              field: { ...p.field, vertices: nextVerts },
+              field: { ...p.field, vertices: nextVerts, holes: nextHoles ?? p.field.holes },
             }))
           }
         />
