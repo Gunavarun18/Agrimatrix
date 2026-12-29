@@ -9,14 +9,13 @@
 - **Land Analytics** (`/analytics`): Exact `BigInt` rational & IEEE-754 floating-point Shoelace determinant breakdown, perimeter & bearings, interior angles verification, area-weighted centroid vs vertex mean, determinant-based area scaling check (`Area(T(P)) = |det(T)|·Area(P)`), and unit conversions (`m²`, `ha`, `ac`, `km²`, `ft²`).
 - **Matrix Laboratory** (`/matrix`): Binary & unary operations (`A±B`, `AB`, `BA`, `cA`, `Aᵀ`, `tr(A)`, `det(A)`, `A⁻¹`, REF/RREF step logs), exact rational arithmetic (`p/q`), ill-conditioning warnings, and subspace analysis (`Col(A)`, `Row(A)`, `Null(A)`, Rank–Nullity, span test).
 - **Linear Equation Solver** (`/solver`): Partial-pivoted Gaussian elimination and Gauss-Jordan RREF, scale-aware solution classification (unique, parametric infinite, inconsistent), SVD pseudoinverse least squares (`x̂ = V Σ⁺ Uᵀ b`), and residual checks.
-- **Orthogonality & Least Squares** (`/orthogonality`): Dot products, two-pass Modified Gram-Schmidt (`A = QR`), orthogonal subspace projections, and polynomial least-squares regression with SVD condition checks and CSV export.
 - **LAE 10-Module Guide & Educational Solver** (`/curriculum`, `/poly-solver`): Maps all 10 LAE modules to worked interactive launches and live-computed examples alongside a dedicated **Polynomial & Reciprocal Equations Solver** (Rational Root Theorem with LCM integer clearance, Vieta quadratics, scaled Durand–Kerner, `t = x ± 1/x`, and domain-filtered rational equations).
 - **Project Overview** (`/about`): Concise academic methodology, numerical guarantees, scope boundaries, and technology stack overview.
 - **Project Workspace** (`/workspace`): `localStorage` auto-persistence with quota warnings, create/rename/duplicate/delete/factory reset behind confirmation dialogs, deep-validated JSON export/import with automatic repair of corrupted sub-blocks, and clean engineering print sheets.
 
 ## Resiliency, Routing & Persistence
 
-- **Direct Path & History Routing**: Supports direct URLs (`/`, `/matrix`, `/solver`, `/orthogonality`, `/transform`, `/analytics`, `/curriculum`, `/poly-solver`, `/about`, `/workspace`), `?module=` queries, `#/` hashes, browser reload preservation, Back/Forward navigation (`popstate`), and non-destructive unknown-route recovery banners.
+- **Direct Path & History Routing**: Supports direct URLs (`/`, `/matrix`, `/solver`, `/transform`, `/analytics`, `/curriculum`, `/poly-solver`, `/about`, `/workspace`), `?module=` queries, `#/` hashes, browser reload preservation, Back/Forward navigation (`popstate`), and non-destructive unknown-route recovery banners.
 - **React Error Boundaries**: Top-level [ErrorBoundary](src/components/ui/ErrorBoundary.tsx) in `src/main.tsx` (with emergency storage reset) plus per-module boundary isolation in `src/App.tsx`.
 - **Storage Recovery**: Corrupted `localStorage` workspace payloads or imported JSON files sanitize malformed optional sections automatically and display recovery notices without crashing UI views.
 

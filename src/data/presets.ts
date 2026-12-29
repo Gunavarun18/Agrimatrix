@@ -219,7 +219,6 @@ export interface LAEModuleDefinition {
         | 'solver'
         | 'analytics'
         | 'transform'
-        | 'orthogonality'
         | 'poly-solver';
   targetModuleLabel: string;
   keyFormulas: string[];
@@ -323,8 +322,8 @@ export const LAE_COURSE_MODULES: LAEModuleDefinition[] = [
   {
     number: 7,
     title: 'Orthogonality & Gram-Schmidt (A = QR)',
-    targetModuleId: 'orthogonality',
-    targetModuleLabel: 'Open in Orthogonality Lab',
+    targetModuleId: 'matrix',
+    targetModuleLabel: 'Open Matrix Lab',
     keyFormulas: ['u · v = Σ uᵢvᵢ = 0', 'uₖ = aₖ − Σᵢ (aₖ·eᵢ) eᵢ', 'eₖ = uₖ / ‖uₖ‖', 'A = Q R'],
     agApplication: 'Constructing perpendicular field transect coordinate axes from skewed GPS survey vectors.',
     workedExampleTitle: 'Orthonormalizing Skewed Field Transects',
@@ -338,8 +337,8 @@ export const LAE_COURSE_MODULES: LAEModuleDefinition[] = [
   {
     number: 8,
     title: 'Orthogonal Projections',
-    targetModuleId: 'orthogonality',
-    targetModuleLabel: 'Open in Orthogonality Lab',
+    targetModuleId: 'matrix',
+    targetModuleLabel: 'Open Matrix Lab',
     keyFormulas: ['proj_W(b) = Q Qᵀ b', 'P = A(AᵀA)⁻¹Aᵀ', 'Aᵀ(b − proj_W(b)) = 0', 'P² = P, Pᵀ = P'],
     agApplication: 'Finding the closest perpendicular tie-in point on a main irrigation pipeline or field contour line from a sensor location.',
     workedExampleTitle: 'Sensor Tie-In Projection onto Main Irrigation Line',
@@ -353,10 +352,10 @@ export const LAE_COURSE_MODULES: LAEModuleDefinition[] = [
   {
     number: 9,
     title: 'Least Squares Approximation',
-    targetModuleId: 'orthogonality',
-    targetModuleLabel: 'Open in Orthogonality Lab',
+    targetModuleId: 'solver',
+    targetModuleLabel: 'Open in Linear Solver',
     keyFormulas: ['Aᵀ A x̂ = Aᵀ b', 'R x̂ = Qᵀ b', 'r = b − A x̂', 'R² = 1 − SSE / SST'],
-    agApplication: 'Fitting linear and quadratic response curves to nitrogen dosage vs crop yield field trial measurements.',
+    agApplication: 'Fitting linear and quadratic response curves and solving overdetermined field trial systems via minimum-norm residuals.',
     workedExampleTitle: 'Nitrogen Dosage vs Wheat Yield Quadratic Fit',
     workedExampleSummary: 'Fits y = β₀ + β₁x + β₂x² across 6 trial plots using QR least squares, showing normal equations, R², RMSE, and orthogonal residuals.',
     steps: [
@@ -368,12 +367,12 @@ export const LAE_COURSE_MODULES: LAEModuleDefinition[] = [
   {
     number: 10,
     title: 'Singular Value Decomposition (SVD)',
-    targetModuleId: 'orthogonality',
-    targetModuleLabel: 'Open Orthogonality & LS Lab',
+    targetModuleId: 'solver',
+    targetModuleLabel: 'Open in Linear Solver',
     keyFormulas: ['A = U Σ Vᵀ', 'Aₖ = Σᵢ₌₁ᵏ σᵢ uᵢ vᵢᵀ', 'κ(A) = σ₁ / σ_min', '‖A − Aₖ‖_F² = Σᵢ>ₖ σᵢ²'],
-    agApplication: 'Assessing conditioning κ(A) and stabilizing least-squares regression across noisy field observations.',
+    agApplication: 'Assessing conditioning κ(A) and stabilizing least-squares solutions across inconsistent field systems.',
     workedExampleTitle: 'Low-Rank Conditioning & Pseudoinverse Fit',
-    workedExampleSummary: 'Decomposing A = U Σ Vᵀ reveals singular spectrum decay and powers stable minimum-norm least squares.',
+    workedExampleSummary: 'Decomposing A = U Σ Vᵀ reveals singular spectrum decay and powers stable minimum-norm least squares in Linear Solver.',
     steps: [
       'Compute A = U Σ Vᵀ and inspect singular value decay σ₁ ≥ σ₂ ≥ ... ≥ 0.',
       'Measure condition number κ(A) = σ₁ / σ_min for regression stability.',
@@ -415,16 +414,6 @@ export function createInitialWorkspaceProject(idSuffix = 'default'): WorkspacePr
       matrixA: SOLVER_PRESETS[0]!.A.map((r) => [...r]),
       vectorB: [...SOLVER_PRESETS[0]!.b],
       method: 'gauss-jordan',
-    },
-    orthogonality: {
-      vectors: [
-        ['3', '1'],
-        ['2', '2'],
-      ],
-      projTargetB: ['4', '5'],
-      regressionPoints: REGRESSION_PRESETS[0]!.points.map((p) => ({ ...p })),
-      regressionDegree: REGRESSION_PRESETS[0]!.degree,
-      regressionPresetName: REGRESSION_PRESETS[0]!.name,
     },
     polyReciprocal: {
       mode: 'polynomial',

@@ -103,7 +103,7 @@ export const ProjectInfoModule: React.FC<ProjectInfoModuleProps> = ({ onOpenModu
           <ul className="list-disc space-y-2 pl-4 text-xs leading-relaxed text-[var(--text-secondary)]">
             <li>
               <strong>Instructional Matrix Dimensions:</strong> Matrix Lab (6×6), Linear Equation
-              Solver (6×6), and Polynomial/Least-Squares labs focus on clear beginner-friendly
+              Solver (6×6), and Polynomial/Reciprocal labs focus on clear beginner-friendly
               inspection rather than sparse large-scale scientific computing.
             </li>
             <li>

@@ -250,7 +250,7 @@ test.describe('AgriMatrix Complete End-to-End Interaction Audit', () => {
     expect(passiveWarnings).toEqual([]);
   });
 
-  test('Matrix Lab, Linear Solver, Orthogonality/Curriculum re-launch, Poly Solver, and Project Round-Trip', async ({
+  test('Matrix Lab, Linear Solver, Curriculum Launch, Poly Solver, and Project Round-Trip', async ({
     page,
   }) => {
     const { consoleErrors, passiveWarnings, pageErrors } = attachConsoleGuards(page);
@@ -277,37 +277,23 @@ test.describe('AgriMatrix Complete End-to-End Interaction Audit', () => {
     await page.getByRole('button', { name: /Export JSON/i }).click();
     expect(await readDownloadText(await matJson)).toContain('"determinantA"');
 
-    // 2. Linear Solver -> Gaussian vs Gauss-Jordan -> Inconsistent -> Least Squares CTA
+    // 2. Linear Solver -> Gaussian vs Gauss-Jordan -> Inconsistent SVD Pseudoinverse
     await page.getByRole('button', { name: 'Linear Equation Solver' }).click();
     await page.getByLabel('Elimination method').selectOption('gaussian');
     await page.getByLabel('Load linear system preset').selectOption('2');
     await expect(page.getByText(/Closest SVD Pseudoinverse Least Squares/i)).toBeVisible();
-    await page.getByRole('button', { name: /Open Least Squares Curve Studio/i }).click();
-    await expect(page.getByText(/Agronomy Field Trial Observations/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Open Least Squares Curve Studio/i })).toHaveCount(0);
 
-    // Orthogonality & LS: degree change, regression CSV, Add Data Point
-    await page.getByRole('combobox', { name: 'Polynomial degree' }).selectOption('3');
-    await page.getByRole('button', { name: /Add Data Point/i }).click();
-    const regCsv = page.waitForEvent('download');
-    await page.getByRole('button', { name: /^CSV$/i }).click();
-    expect(await readDownloadText(await regCsv)).toContain('Predicted_Y,Residual');
-
-    // 3. Curriculum Module 7 Launch -> switch tab to LS -> Return to Curriculum -> Launch Module 7 AGAIN!
+    // 3. Curriculum Module 7 Launch -> Matrix Lab & Module 9 Launch -> Linear Solver
     await page.getByRole('button', { name: 'LAE 10-Module Guide' }).click();
     await page.getByRole('button', { name: /Orthogonality & Gram-Schmidt/i }).click();
-    await page.getByRole('button', { name: /Open in Orthogonality Lab/i }).click();
-    await expect(page.getByText(/Gram-Schmidt Orthonormalization/i)).toBeVisible();
+    await page.getByRole('button', { name: /Open Matrix Lab/i }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Matrix Laboratory/i);
 
-    // Add vector + Switch back to LS
-    await page.getByRole('button', { name: /Add Vector/i }).click();
-    await page.getByRole('tab', { name: /Least Squares Regression/i }).click();
-    await expect(page.getByText(/Goodness of Fit R²/i)).toBeVisible();
-
-    // Re-launch Module 7 must re-open Gram-Schmidt cleanly
     await page.getByRole('button', { name: 'LAE 10-Module Guide' }).click();
-    await page.getByRole('button', { name: /Orthogonality & Gram-Schmidt/i }).click();
-    await page.getByRole('button', { name: /Open in Orthogonality Lab/i }).click();
-    await expect(page.getByText(/Gram-Schmidt Orthonormalization/i)).toBeVisible();
+    await page.getByRole('button', { name: /Least Squares Approximation/i }).click();
+    await page.getByRole('button', { name: /Open in Linear Solver/i }).click();
+    await expect(page.getByText(/Closest SVD Pseudoinverse Least Squares/i)).toBeVisible();
 
     // 4. Poly & Reciprocal Solver tabs & presets
     await page.getByRole('button', { name: 'Poly & Reciprocal Solver' }).click();
@@ -395,17 +381,17 @@ test.describe('AgriMatrix Complete End-to-End Interaction Audit', () => {
     await expect(page).toHaveURL(/\/matrix$/);
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Matrix Laboratory/i);
 
-    // 2. Navigate to /orthogonality via sidebar -> test browser Back / Forward history
-    await page.getByRole('button', { name: 'Orthogonality & LS' }).click();
-    await expect(page).toHaveURL(/\/orthogonality$/);
+    // 2. Navigate to /solver via sidebar -> test browser Back / Forward history
+    await page.getByRole('button', { name: 'Linear Equation Solver' }).click();
+    await expect(page).toHaveURL(/\/solver$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/matrix$/);
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Matrix Laboratory/i);
     await page.goForward();
-    await expect(page).toHaveURL(/\/orthogonality$/);
+    await expect(page).toHaveURL(/\/solver$/);
 
     // 3. Unknown & removed routes fall back gracefully to Field Mapper with notice
-    for (const removedRoute of ['/non-existent-module', '/eigen', '/svd', '/demo']) {
+    for (const removedRoute of ['/non-existent-module', '/eigen', '/svd', '/demo', '/orthogonality']) {
       await page.goto(removedRoute);
       await expect(page.getByRole('alert')).toHaveText(/was not found — loaded Field Mapper/i);
     }
@@ -443,20 +429,20 @@ test.describe('AgriMatrix Complete End-to-End Interaction Audit', () => {
 
     // 5. Accessibility Skip Link + Mobile Drawer Escape dismissal
     await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.keyboard.press('Tab');
     const skipLink = page.getByRole('link', { name: 'Skip to main content' });
     await expect(skipLink).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('#main-content')).toBeFocused();
 
-    // 6. Responsive overflow audit across ALL 10 remaining routes at Desktop, Tablet & Mobile viewports
+    // 6. Responsive overflow audit across ALL 9 remaining routes at Desktop, Tablet & Mobile viewports
     const routes = [
       '/',
       '/transform',
       '/analytics',
       '/matrix',
       '/solver',
-      '/orthogonality',
       '/curriculum',
       '/poly-solver',
       '/about',
@@ -585,27 +571,6 @@ test.describe('AgriMatrix Complete End-to-End Interaction Audit', () => {
     await expect(page.getByRole('alert')).toHaveText(/Denominator cannot be zero/i);
     await page.getByRole('button', { name: 'Remove row' }).first().click();
 
-    // Orthogonality & LS: CSV disabled on bad point, empty state restore, GS dim R3/R4 & Remove vector, Projection b edit
-    await page.getByRole('button', { name: 'Orthogonality & LS' }).click();
-    await page.getByLabel('X coordinate for Plot A').fill('bad');
-    await expect(page.getByRole('button', { name: /^CSV$/i })).toBeDisabled();
-    await page.getByLabel('X coordinate for Plot A').fill('2');
-    for (let i = 0; i < 6; i++) {
-      const rem = page.getByRole('button', { name: /^Remove /i }).first();
-      if (await rem.count()) await rem.click();
-    }
-    await expect(page.getByText(/No trial observations in dataset/i)).toBeVisible();
-    await page.getByRole('button', { name: 'Load Trial Dataset', exact: true }).click();
-    await expect(page.getByText(/Goodness of Fit R²/i)).toBeVisible();
-
-    await page.getByRole('tab', { name: /Gram-Schmidt \(A = QR\)/i }).click();
-    await page.locator('select').filter({ hasText: 'ℝ²' }).selectOption('3');
-    await expect(page.getByLabel('Vector a1 component 3')).toBeVisible();
-    await page.getByRole('button', { name: /Add Vector/i }).click();
-    await page.getByRole('button', { name: 'Remove vector a3' }).click();
-    await page.getByRole('tab', { name: /Orthogonal Projections/i }).click();
-    await page.getByLabel('Target b component 1').fill('5');
-
     // Curriculum -> Poly Solver link & Extraneous Root filtering
     await page.getByRole('button', { name: 'LAE 10-Module Guide' }).click();
     await page.getByRole('button', { name: /Open Poly & Reciprocal Solver/i }).click();
@@ -664,6 +629,7 @@ test.describe('AgriMatrix Complete End-to-End Interaction Audit', () => {
     await expect(page.getByRole('button', { name: 'Eigenvalue Explorer' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'SVD Explorer' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Guided LAE Demo' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Orthogonality & LS' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'LAE 10-Module Guide' }).click();
     await expect(page.getByText(/Course-Module-to-Application Cross-Reference/i)).toBeVisible();

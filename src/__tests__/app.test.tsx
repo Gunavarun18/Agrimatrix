@@ -74,21 +74,14 @@ describe('AgriMatrix Full UI & Workflow Integration Tests', () => {
     expect(screen.getByText(/Closest SVD Pseudoinverse Least Squares/i)).toBeInTheDocument();
   });
 
-  it('verifies Orthogonality & LS, Curriculum, and Poly/Reciprocal Solver without removed explorer tabs', () => {
+  it('verifies Curriculum and Poly/Reciprocal Solver without removed tabs', () => {
     render(<App />);
 
     // Removed nav options must not be present in the UI
     expect(screen.queryByRole('button', { name: /Eigenvalue Explorer/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /SVD Explorer/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Guided LAE Demo/i })).toBeNull();
-
-    // Orthogonality & LS
-    fireEvent.click(screen.getByRole('button', { name: /Orthogonality & LS/i }));
-    expect(screen.getByText(/Goodness of Fit R²/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /Gram-Schmidt \(A = QR\)/i }));
-    expect(screen.getByText(/‖QᵀQ − I‖_∞/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /Orthogonal Projections/i }));
-    expect(screen.getByText(/Projection Matrix P = Q Qᵀ/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Orthogonality & LS/i })).toBeNull();
 
     // Poly & Reciprocal Solver
     fireEvent.click(screen.getByRole('button', { name: /Poly & Reciprocal Solver/i }));
@@ -162,6 +155,10 @@ describe('AgriMatrix Full UI & Workflow Integration Tests', () => {
     expect(resolveModuleFromLocation({ pathname: '/demo', search: '', hash: '' })).toEqual({
       moduleId: 'mapper',
       unknownRoute: '/demo',
+    });
+    expect(resolveModuleFromLocation({ pathname: '/orthogonality', search: '', hash: '' })).toEqual({
+      moduleId: 'mapper',
+      unknownRoute: '/orthogonality',
     });
     expect(resolveModuleFromLocation({ pathname: '/unknown-foo', search: '', hash: '' })).toEqual({
       moduleId: 'mapper',

@@ -124,15 +124,6 @@ function sanitizeWorkspaceProject(
     (rawSolver.method === 'gaussian' || rawSolver.method === 'gauss-jordan');
   if (rawSolver !== undefined && !validSolver) repaired = true;
 
-  const rawOrtho = candRec.orthogonality as Record<string, unknown> | undefined;
-  const validOrtho =
-    rawOrtho &&
-    typeof rawOrtho === 'object' &&
-    isStringGrid(rawOrtho.vectors) &&
-    isStringArray(rawOrtho.projTargetB) &&
-    Array.isArray(rawOrtho.regressionPoints);
-  if (rawOrtho !== undefined && !validOrtho) repaired = true;
-
   const rawPoly = candRec.polyReciprocal as Record<string, unknown> | undefined;
   const validPoly =
     rawPoly &&
@@ -167,7 +158,6 @@ function sanitizeWorkspaceProject(
     transforms: validTransforms,
     matrixLab: validLab ? candidate.matrixLab : template.matrixLab,
     linearSolver: validSolver ? candidate.linearSolver : template.linearSolver,
-    orthogonality: validOrtho ? candidate.orthogonality : template.orthogonality,
     polyReciprocal: validPoly ? candidate.polyReciprocal : template.polyReciprocal,
   };
 

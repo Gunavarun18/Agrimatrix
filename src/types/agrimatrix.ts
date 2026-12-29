@@ -8,7 +8,6 @@ export type ModuleId =
   | 'analytics'
   | 'matrix'
   | 'solver'
-  | 'orthogonality'
   | 'curriculum'
   | 'poly-solver'
   | 'about'
@@ -88,13 +87,6 @@ export interface WorkspaceProject {
     matrixA: string[][];
     vectorB: string[];
     method: 'gaussian' | 'gauss-jordan';
-  };
-  orthogonality: {
-    vectors: string[][];
-    projTargetB: string[];
-    regressionPoints: RegressionPoint[];
-    regressionDegree: number;
-    regressionPresetName: string;
   };
   polyReciprocal: {
     mode: 'polynomial' | 'reciprocal-poly' | 'reciprocal-rational';

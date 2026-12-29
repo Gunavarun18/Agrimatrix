@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowRight, CheckCircle2, Info, XCircle } from 'lucide-react';
+import { CheckCircle2, Info, XCircle } from 'lucide-react';
 import type { NumberDisplayMode, WorkspaceProject } from '../types/agrimatrix';
 import { SOLVER_PRESETS } from '../data/presets';
 import { solveGeneralLeastSquares } from '../engine/orthogonality';
@@ -15,14 +15,12 @@ interface LinearSolverModuleProps {
   state: WorkspaceProject['linearSolver'];
   displayMode: NumberDisplayMode;
   onChange: (next: WorkspaceProject['linearSolver']) => void;
-  onSendToLeastSquares?: () => void;
 }
 
 export const LinearSolverModule: React.FC<LinearSolverModuleProps> = ({
   state,
   displayMode,
   onChange,
-  onSendToLeastSquares,
 }) => {
   const numEquations = state.matrixA.length;
 
@@ -256,15 +254,6 @@ export const LinearSolverModule: React.FC<LinearSolverModuleProps> = ({
                           </div>
                         )}
                       </div>
-                    )}
-                    {onSendToLeastSquares && (
-                      <button
-                        type="button"
-                        onClick={onSendToLeastSquares}
-                        className="ag-btn ag-btn-primary"
-                      >
-                        Open Least Squares Curve Studio <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
                     )}
                   </div>
                 ) : (

@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   LAE_COURSE_MODULES,
   MATRIX_PRESETS,
-  REGRESSION_PRESETS,
   SAMPLE_FIELDS,
   SOLVER_PRESETS,
   createDefaultTransformStep,
@@ -32,7 +31,6 @@ import { TransformationStudioModule } from './modules/TransformationStudioModule
 import { LandAnalyticsModule } from './modules/LandAnalyticsModule';
 import { MatrixLabModule } from './modules/MatrixLabModule';
 import { LinearSolverModule } from './modules/LinearSolverModule';
-import { OrthogonalityLeastSquaresModule } from './modules/OrthogonalityLeastSquaresModule';
 import { LAECurriculumModule } from './modules/LAECurriculumModule';
 import { PolyReciprocalModule } from './modules/PolyReciprocalModule';
 import { ProjectInfoModule } from './modules/ProjectInfoModule';
@@ -52,8 +50,6 @@ export const App: React.FC = () => {
   );
 
   const [activeModule, setActiveModule] = useState<ModuleId>(initialRoute.moduleId);
-  const [orthoInitialSubTab, setOrthoInitialSubTab] = useState<'gs' | 'proj' | 'ls'>('ls');
-  const [orthoLaunchNonce, setOrthoLaunchNonce] = useState(0);
   const [workspaceGeneration, setWorkspaceGeneration] = useState(0);
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemePreference());
   const [displayMode, setDisplayMode] = useState<NumberDisplayMode>(() => loadNumberDisplayMode());
@@ -182,23 +178,24 @@ export const App: React.FC = () => {
         }));
         break;
       case 7:
-        setOrthoInitialSubTab('gs');
-        setOrthoLaunchNonce((n) => n + 1);
-        break;
       case 8:
-        setOrthoInitialSubTab('proj');
-        setOrthoLaunchNonce((n) => n + 1);
+        updateActiveProject((p) => ({
+          ...p,
+          matrixLab: {
+            ...p.matrixLab,
+            matrixA: MATRIX_PRESETS[0]!.A.map((r) => [...r]),
+            matrixB: MATRIX_PRESETS[0]!.B.map((r) => [...r]),
+          },
+        }));
         break;
       case 9:
       case 10:
-        setOrthoInitialSubTab('ls');
-        setOrthoLaunchNonce((n) => n + 1);
         updateActiveProject((p) => ({
           ...p,
-          orthogonality: {
-            ...p.orthogonality,
-            regressionPoints: REGRESSION_PRESETS[0]!.points.map((pt) => ({ ...pt })),
-            regressionDegree: 2,
+          linearSolver: {
+            matrixA: SOLVER_PRESETS[2]!.A.map((r) => [...r]),
+            vectorB: [...SOLVER_PRESETS[2]!.b],
+            method: 'gauss-jordan',
           },
         }));
         break;
@@ -308,23 +305,6 @@ export const App: React.FC = () => {
           onChange={(nextSolver) =>
             updateActiveProject((p) => ({ ...p, linearSolver: nextSolver }))
           }
-          onSendToLeastSquares={() => {
-            setOrthoInitialSubTab('ls');
-            setOrthoLaunchNonce((n) => n + 1);
-            selectModule('orthogonality');
-          }}
-        />
-      )}
-
-      {activeModule === 'orthogonality' && (
-        <OrthogonalityLeastSquaresModule
-          key={`${activeProject.id}-${workspaceGeneration}-${orthoInitialSubTab}-${orthoLaunchNonce}`}
-          state={activeProject.orthogonality}
-          displayMode={displayMode}
-          onChange={(nextOrtho) =>
-            updateActiveProject((p) => ({ ...p, orthogonality: nextOrtho }))
-          }
-          initialSubTab={orthoInitialSubTab}
         />
       )}
 

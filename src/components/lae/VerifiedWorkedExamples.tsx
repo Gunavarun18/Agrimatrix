@@ -506,7 +506,7 @@ export const VerifiedWorkedExamples: React.FC<VerifiedWorkedExamplesProps> = ({
               onClick={() => onLaunchModuleExample(7)}
               className="ag-btn ag-btn-sm ag-btn-secondary"
             >
-              Open Gram-Schmidt <ArrowRight className="h-3 w-3" />
+              Open Matrix Lab <ArrowRight className="h-3 w-3" />
             </button>
           }
         >
@@ -553,7 +553,7 @@ export const VerifiedWorkedExamples: React.FC<VerifiedWorkedExamplesProps> = ({
               onClick={() => onLaunchModuleExample(8)}
               className="ag-btn ag-btn-sm ag-btn-secondary"
             >
-              Open Projections <ArrowRight className="h-3 w-3" />
+              Open Matrix Lab <ArrowRight className="h-3 w-3" />
             </button>
           }
         >
@@ -594,7 +594,7 @@ export const VerifiedWorkedExamples: React.FC<VerifiedWorkedExamplesProps> = ({
               onClick={() => onLaunchModuleExample(9)}
               className="ag-btn ag-btn-sm ag-btn-secondary"
             >
-              Open Curve Fitting <ArrowRight className="h-3 w-3" />
+              Open Linear Solver <ArrowRight className="h-3 w-3" />
             </button>
           }
         >
@@ -628,7 +628,7 @@ export const VerifiedWorkedExamples: React.FC<VerifiedWorkedExamplesProps> = ({
               onClick={() => onLaunchModuleExample(10)}
               className="ag-btn ag-btn-sm ag-btn-secondary"
             >
-              Open Orthogonality &amp; LS <ArrowRight className="h-3 w-3" />
+              Open Linear Solver <ArrowRight className="h-3 w-3" />
             </button>
           }
         >

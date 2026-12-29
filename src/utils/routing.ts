@@ -6,7 +6,6 @@ export const VALID_MODULE_IDS: readonly ModuleId[] = [
   'analytics',
   'matrix',
   'solver',
-  'orthogonality',
   'curriculum',
   'poly-solver',
   'about',
